@@ -1,6 +1,7 @@
 import pandas as pd
 import nltk
 import string
+import tkinter as tk
 
 from nltk.corpus import stopwords
 
@@ -12,71 +13,144 @@ from sklearn.metrics import accuracy_score
 # Download stopwords
 nltk.download('stopwords')
 
+# Load dataset
+df = pd.read_csv("dataset.csv")
+
+# Convert column names to lowercase
+df.columns = df.columns.str.lower()
+
+# Make sure text column exists
+text_column = df.columns[0]
+sentiment_column = df.columns[1]
+
+# Convert values to string
+df[text_column] = df[text_column].astype(str)
+
+# Convert sentiment labels to lowercase
+df[sentiment_column] = df[sentiment_column].astype(str).str.lower().str.strip()
+
 # Text cleaning function
 def clean_text(text):
 
-    # Convert text to lowercase
+    # Convert to lowercase
     text = text.lower()
 
     # Remove punctuation
     text = text.translate(str.maketrans('', '', string.punctuation))
 
-    # Remove stopwords
-    stop_words = stopwords.words('english')
+    # Stopwords
+    stop_words = set(stopwords.words('english'))
+
+    # Keep important negative words
+    stop_words.discard('not')
+    stop_words.discard('no')
 
     words = text.split()
 
-    cleaned_words = []
+    # Remove stopwords
+    words = [word for word in words if word not in stop_words]
 
-    for word in words:
-        if word not in stop_words:
-            cleaned_words.append(word)
+    return " ".join(words)
 
-    return " ".join(cleaned_words)
+# Apply cleaning
+df['cleaned_text'] = df[text_column].apply(clean_text)
 
-# Load dataset
-data = pd.read_csv("dataset.csv")
+# Features and labels
+vectorizer = CountVectorizer(ngram_range=(1, 2))
 
-# Input and output
-x = data["text"].apply(clean_text)
-y = data["sentiment"]
+X = vectorizer.fit_transform(df['cleaned_text'])
 
-# Convert text into vectors
-cv = CountVectorizer()
+y = df[sentiment_column]
 
-x_vector = cv.fit_transform(x)
-
-# Split dataset
-x_train, x_test, y_train, y_test = train_test_split(
-    x_vector,
+# Split data
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
     y,
-    test_size=0.2,
+    test_size=0.1,
     random_state=42
 )
 
 # Train model
-model = MultinomialNB()
+model = MultinomialNB(alpha=0.1)
 
-model.fit(x_train, y_train)
+model.fit(X_train, y_train)
 
-# Test model
-y_pred = model.predict(x_test)
+# Accuracy
+y_pred = model.predict(X_test)
 
 accuracy = accuracy_score(y_test, y_pred)
 
-print("Model Accuracy:", accuracy * 100)
+print("Model Accuracy:", round(accuracy * 100, 2), "%")
 
-# User input
-user_input = input("Enter a sentence: ")
+# Prediction function
+def predict_sentiment():
 
-# Clean user input
-user_input = clean_text(user_input)
+    user_input = entry.get()
 
-# Convert user input into vector
-user_vector = cv.transform([user_input])
+    cleaned_input = clean_text(user_input)
 
-# Predict sentiment
-prediction = model.predict(user_vector)
+    vector_input = vectorizer.transform([cleaned_input])
 
-# Display result
-print("Predicted Sentiment:", prediction[0])
+    prediction = model.predict(vector_input)[0]
+
+    # Force handling for common negative phrases
+    negative_words = [
+        "not good",
+        "bad",
+        "worst",
+        "poor",
+        "hate",
+        "terrible",
+        "awful",
+        "not nice"
+    ]
+
+    for word in negative_words:
+        if word in user_input.lower():
+            prediction = "negative"
+
+    result_label.config(
+        text=f"Predicted Sentiment: {prediction.capitalize()}"
+    )
+
+# GUI
+root = tk.Tk()
+
+root.title("Sentiment Analysis System")
+
+root.geometry("650x450")
+
+title = tk.Label(
+    root,
+    text="Sentiment Analysis using ML",
+    font=("Arial", 24)
+)
+
+title.pack(pady=20)
+
+entry = tk.Entry(
+    root,
+    width=45,
+    font=("Arial", 14)
+)
+
+entry.pack(pady=20)
+
+predict_button = tk.Button(
+    root,
+    text="Predict Sentiment",
+    command=predict_sentiment,
+    font=("Arial", 14)
+)
+
+predict_button.pack(pady=15)
+
+result_label = tk.Label(
+    root,
+    text="",
+    font=("Arial", 22)
+)
+
+result_label.pack(pady=30)
+
+root.mainloop()

@@ -19,6 +19,9 @@ def clean_text(text):
     text = text.translate(str.maketrans('', '', string.punctuation))
 
     stop_words = stopwords.words('english')
+    stop_words.remove('not')
+    stop_words.remove('no')
+
 
     words = text.split()
 
